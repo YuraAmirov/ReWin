@@ -269,6 +269,24 @@ fn parse_version(id: &PackageId, lines: &[String]) -> Option<PackageVersion> {
 
 fn explain(code: u32) -> String {
     let reason = match code {
+        0x8A15_0001 => {
+            "winget hit an internal error. Try again. If it keeps failing, update winget from the \
+             Microsoft Store (App Installer)."
+        }
+        0x8A15_0002 => "ReWin sent winget a command it does not accept. Please report this bug.",
+        0x8A15_0003 => {
+            "winget could not run the command. Update winget from the Microsoft Store (App \
+             Installer), then try again."
+        }
+        0x8A15_0004 => {
+            "winget could not read this package's details. Try again later. If it keeps failing, \
+             the package entry may be out of date."
+        }
+        0x8A15_0005 => "winget was stopped before it finished. Try again.",
+        0x8A15_0007 => {
+            "This package uses a newer format than this winget understands. Update winget from the \
+             Microsoft Store (App Installer), then try again."
+        }
         0x8A15_0008 => "The installer could not be downloaded. Check your connection.",
         0x8A15_0010 => "No installer in this package supports this PC.",
         0x8A15_0011 => {
@@ -295,9 +313,13 @@ fn explain(code: u32) -> String {
         }
         0x8A15_0102 => "Another installation is running. Wait for it to finish, then try again.",
         0x8A15_0105 => "There is not enough disk space.",
+        0x8A15_0106 => "There is not enough memory to install. Close other apps, then try again.",
         0x8A15_0107 => "The installer needs an internet connection.",
         0x8A15_010A => "The installation failed. Restart your PC, then try again.",
         0x8A15_010C => "The installation was cancelled.",
+        0x8A15_010E => {
+            "A newer version of this app is already installed, so winget did not downgrade it."
+        }
         _ => "winget reported an error. Its output may have more detail.",
     };
     format!("{reason} (winget code 0x{code:08X})")
@@ -399,6 +421,31 @@ mod tests {
             true
         });
         assert_eq!(output, ["one", "[31mtwo", "three x", "last"]);
+    }
+
+    #[test]
+    fn install_codes_get_a_next_step_not_the_generic_message() {
+        let codes = [
+            0x8A15_0001,
+            0x8A15_0002,
+            0x8A15_0003,
+            0x8A15_0004,
+            0x8A15_0005,
+            0x8A15_0007,
+            0x8A15_0106,
+            0x8A15_010E,
+        ];
+        for code in codes {
+            let message = explain(code);
+            assert!(
+                !message.starts_with("winget reported an error"),
+                "{message}"
+            );
+            assert!(
+                message.ends_with(&format!("(winget code 0x{code:08X})")),
+                "{message}"
+            );
+        }
     }
 
     /// Read-only. Run before a release: `cargo test catalog_packages -- --ignored --nocapture`
