@@ -1,0 +1,22 @@
+# Settings for cargo-about. Regenerate the notices with scripts\third-party-notices.ps1.
+# Generation fails if a shipped crate cannot be used under one of these licenses.
+# The order matters: a dual-licensed crate is listed under the first match. Apache-2.0 comes first
+# because several crates ship no MIT file, which would leave the copyright line blank.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+[private]
+ignore = true
