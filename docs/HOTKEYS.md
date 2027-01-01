@@ -9,6 +9,9 @@ open an issue with the app version.
 
 None of these apps removes a Windows feature.
 
+A hotkey works only while its app is running. If an app does not start with Windows, open it from the
+Start menu first.
+
 ## ShareX 22.5.0
 
 | To | Press |

@@ -20,6 +20,8 @@ ReWin is not a debloater or an optimizer. It never selects, installs or removes 
 ReWin has no account and no telemetry. It goes online only through `winget`, when you open your plan
 or install something. It cannot disable or remove Windows components.
 
+After installing an app, see [first steps and hotkeys](docs/HOTKEYS.md).
+
 ## Build and run
 
 You need Windows 11 x64, [Rust](https://rustup.rs), and Visual Studio Build Tools with the
@@ -69,4 +71,5 @@ folder to remove them.
 ## License
 
 ReWin is available under the [MIT License](LICENSE). The apps in its catalog have their own licenses.
-ReWin is not affiliated with them or with Microsoft.
+ReWin is not affiliated with them or with Microsoft. The Rust crates and fonts built into ReWin are
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
