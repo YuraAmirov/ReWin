@@ -1,7 +1,7 @@
 # Contributing
 
 Read [AGENTS.md](AGENTS.md) first. Its safety rules apply to every change, whether a person or an AI
-assistant wrote it.
+assistant wrote it. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 - **Catalog entries:** follow the [catalog guide](catalog/README.md).
 - **Code:** keep changes small, add tests for new behavior, and run the commands in the
