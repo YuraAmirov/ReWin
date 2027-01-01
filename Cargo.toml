@@ -47,6 +47,9 @@ egui_kittest = { version = "0.38.1", features = ["wgpu"] }
 [lints.rust]
 unsafe_code = "deny"
 
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
 [profile.release]
 lto = "thin"
 strip = true

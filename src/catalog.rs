@@ -324,6 +324,7 @@ pub enum SettingsPage {
     InstalledApps,
     Clipboard,
     KeyboardAccessibility,
+    Search,
 }
 
 impl SettingsPage {
@@ -333,6 +334,7 @@ impl SettingsPage {
             Self::InstalledApps => "Installed apps",
             Self::Clipboard => "Clipboard",
             Self::KeyboardAccessibility => "Accessibility > Keyboard",
+            Self::Search => "Search",
         }
     }
 
@@ -342,6 +344,7 @@ impl SettingsPage {
             Self::InstalledApps => "ms-settings:appsfeatures",
             Self::Clipboard => "ms-settings:clipboard",
             Self::KeyboardAccessibility => "ms-settings:easeofaccess-keyboard",
+            Self::Search => "ms-settings:search",
         }
     }
 }
@@ -368,6 +371,7 @@ pub enum SetupStepSpec {
     DefaultApp(DefaultAppSpec),
     ClipboardHistoryOff,
     PrintScreenKey,
+    SearchSettings,
 }
 
 #[derive(Debug, Clone, Deserialize)]

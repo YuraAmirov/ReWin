@@ -7,6 +7,7 @@
 mod clipboard_history;
 mod default_app;
 mod print_screen;
+mod search_settings;
 
 use crate::{
     catalog::{FileType, SetupStepSpec},
@@ -85,6 +86,7 @@ fn step(spec: &SetupStepSpec) -> Box<dyn SetupStep + '_> {
         SetupStepSpec::DefaultApp(app) => Box::new(default_app::DefaultAppStep(app)),
         SetupStepSpec::ClipboardHistoryOff => Box::new(clipboard_history::ClipboardHistoryOffStep),
         SetupStepSpec::PrintScreenKey => Box::new(print_screen::PrintScreenKeyStep),
+        SetupStepSpec::SearchSettings => Box::new(search_settings::SearchSettingsStep),
     }
 }
 

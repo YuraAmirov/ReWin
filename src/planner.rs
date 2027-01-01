@@ -133,10 +133,15 @@ pub struct PlanStep {
     pub blockers: Vec<String>,
 }
 
+pub fn uninstall_command(package_id: &PackageId) -> String {
+    format!("winget uninstall --id {package_id} --exact")
+}
+
 pub fn rollback_instructions(name: &str, package_id: &PackageId) -> String {
+    let command = uninstall_command(package_id);
     format!(
         "ReWin cannot undo this for you. To remove {name}, uninstall it in Windows Settings > \
-         Apps > Installed apps, or run: winget uninstall --id {package_id} --exact. Its settings, \
+         Apps > Installed apps, or run: {command}. Its settings, \
          its data and any shared components installed with it may remain."
     )
 }

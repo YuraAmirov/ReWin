@@ -60,8 +60,12 @@ impl SystemInfo {
         }
     }
 
+    pub fn is_windows_11(&self) -> bool {
+        self.build >= WINDOWS_11_BUILD
+    }
+
     pub fn describe(&self) -> String {
-        let name = if self.build >= WINDOWS_11_BUILD {
+        let name = if self.is_windows_11() {
             "Windows 11 or later"
         } else {
             "Windows 10 or earlier"

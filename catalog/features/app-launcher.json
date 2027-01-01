@@ -35,10 +35,15 @@
       },
       "notes": [
         "Flow Launcher is a separate launcher. It does not replace the Windows Search index or the Start menu.",
+        "It does not fix a slow Windows Search. For a folder whose path you know, you can type the path in File Explorer's address bar or after pressing Win+R.",
         "Its plugins are third-party code. ReWin does not review them."
       ],
       "install_options": [],
-      "setup_steps": [],
+      "setup_steps": [
+        {
+          "kind": "search_settings"
+        }
+      ],
       "last_reviewed": "2026-12-27"
     }
   ]

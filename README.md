@@ -16,7 +16,8 @@ ReWin is not a debloater or an optimizer. It never selects, installs or removes 
 - Installs one app at a time through Windows Package Manager (`winget`).
 - Leaves the extras in ShareX's and Ditto's installers off unless you turn them on.
 - Opens the right Windows Settings page for optional steps, such as default apps, and shows when they are done.
-- Keeps a history of every change on your PC.
+- Keeps a history of every change on your PC. You can save it as a report, or copy a short summary
+  for a bug report.
 - Exports and imports your choices. Importing never installs anything.
 
 ReWin has no account and no telemetry. It goes online only through `winget`, when you open your plan

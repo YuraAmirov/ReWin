@@ -91,6 +91,16 @@ impl ReWinApp {
 
     fn notices(&self, ui: &mut Ui, commands: &mut Commands) {
         let colors = theme::palette(ui);
+        if !self.services.system.is_windows_11() {
+            theme::card(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.colored_label(colors.caution, "ReWin is made for Windows 11");
+                ui.label(
+                    "You can browse the catalog on this PC, but installing is blocked on this \
+                     version of Windows.",
+                );
+            });
+        }
         if self.services.system.elevated {
             theme::card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -466,6 +476,9 @@ impl ReWinApp {
                 setup_step(ui, step, commands);
             }
             ui.weak("ReWin checks these again when you come back to this window.");
+            if ui.button("Check steps again").clicked() {
+                commands.push(Command::CheckSteps);
+            }
         });
     }
 
@@ -481,6 +494,15 @@ impl ReWinApp {
                 if history.records.is_empty() {
                     ui.add_space(12.0);
                     ui.weak("No changes yet.");
+                } else {
+                    ui.horizontal(|ui| {
+                        if ui.button("Save report...").clicked() {
+                            commands.push(Command::SaveReport);
+                        }
+                        if ui.button("Copy summary").clicked() {
+                            commands.push(Command::CopySummary);
+                        }
+                    });
                 }
                 for record in history.records.iter().rev() {
                     history_card(ui, record, commands);
@@ -632,6 +654,13 @@ fn history_card(ui: &mut Ui, record: &Record, commands: &mut Commands) {
         if let Outcome::Failed { message } | Outcome::Unverified { message } = &record.outcome {
             ui.label(message);
         }
+        if record.outcome == Outcome::Started {
+            ui.label(format!(
+                "ReWin has no result for this change. It may have been closed or interrupted. \
+                 Check Installed apps to see whether {} is installed.",
+                record.name
+            ));
+        }
         if !matches!(record.outcome, Outcome::Failed { .. }) {
             ui.label(rollback_instructions(&record.name, &record.package_id));
             ui.push_id(&record.id, |ui| {
@@ -642,13 +671,12 @@ fn history_card(ui: &mut Ui, record: &Record, commands: &mut Commands) {
 }
 
 fn describe_outcome(outcome: &Outcome, colors: &theme::Palette) -> (Color32, &'static str) {
-    match outcome {
-        Outcome::Started => (colors.caution, "Started, no result recorded"),
-        Outcome::Succeeded => (colors.good, "Installed"),
-        Outcome::RestartRequired => (colors.caution, "Restart Windows to finish"),
-        Outcome::Unverified { .. } => (colors.caution, "Could not be verified"),
-        Outcome::Failed { .. } => (colors.danger, "Failed"),
-    }
+    let color = match outcome {
+        Outcome::Succeeded => colors.good,
+        Outcome::Started | Outcome::RestartRequired | Outcome::Unverified { .. } => colors.caution,
+        Outcome::Failed { .. } => colors.danger,
+    };
+    (color, outcome.label())
 }
 
 fn confirmation_dialog(ui: &Ui, review: &Review, commands: &mut Commands) {
