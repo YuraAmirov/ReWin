@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.archives",
   "name": "Archive management",
   "description": "File Explorer opens and creates ZIP files and can open several other archive formats.",
@@ -34,12 +34,21 @@
         ]
       },
       "notes": [
-        "File Explorer keeps its own archive support."
+        "File Explorer keeps its own archive support.",
+        "It adds entries to the File Explorer menu."
       ],
-      "follow_ups": [
+      "install_options": [],
+      "setup_steps": [
         {
-          "text": "Choose which file types open in 7-Zip yourself, in Windows Settings.",
-          "settings_page": "default_apps"
+          "kind": "default_app",
+          "executable": "7zFM.exe",
+          "file_types": [
+            ".7z",
+            ".zip",
+            ".rar"
+          ],
+          "registered_name": null,
+          "first": null
         }
       ],
       "last_reviewed": "2026-12-27"

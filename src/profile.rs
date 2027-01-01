@@ -10,7 +10,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{catalog::Catalog, planner::Selections};
+use crate::{catalog::Catalog, install_options::InstallOption, planner::Selections};
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_BYTES: u64 = 256 * 1024;
@@ -39,6 +39,8 @@ struct Profile {
 struct Choice {
     feature: String,
     alternative: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    options: Vec<InstallOption>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -51,9 +53,10 @@ pub struct Imported {
 pub fn export(selections: &Selections) -> serde_json::Result<String> {
     let choices = selections
         .iter()
-        .map(|(feature, alternative)| Choice {
+        .map(|(feature, choice)| Choice {
             feature: feature.to_owned(),
-            alternative: alternative.to_owned(),
+            alternative: choice.alternative.clone(),
+            options: choice.options.iter().copied().collect(),
         })
         .collect();
     serde_json::to_string_pretty(&Profile {
@@ -83,6 +86,12 @@ pub fn import(json: &str, catalog: &Catalog) -> Result<Imported, ProfileError> {
     for choice in profile.choices {
         if let Err(error) = selections.choose(catalog, &choice.feature, &choice.alternative) {
             skipped.push(error.to_string());
+            continue;
+        }
+        for option in choice.options {
+            if let Err(error) = selections.set_option(catalog, &choice.feature, option, true) {
+                skipped.push(error.to_string());
+            }
         }
     }
     Ok(Imported {
@@ -101,6 +110,10 @@ mod tests {
         let mut selections = Selections::default();
         selections
             .choose(&catalog, "workflow.screenshots", "sharex")
+            .unwrap();
+        let option = InstallOption::SharexPrintScreen;
+        selections
+            .set_option(&catalog, "workflow.screenshots", option, true)
             .unwrap();
         let imported = import(&export(&selections).unwrap(), &catalog).unwrap();
         assert_eq!(imported.selections, selections);

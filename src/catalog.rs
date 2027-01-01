@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use time::{Date, macros::format_description};
 
-pub const SCHEMA_VERSION: u32 = 1;
+use crate::install_options::InstallOption;
+
+pub const SCHEMA_VERSION: u32 = 2;
 
 macro_rules! embedded {
     ($name:literal) => {
@@ -150,6 +152,21 @@ checked_string!(
             && rest
                 .chars()
                 .all(|c| c.is_ascii_graphic() && !r#""'<>\^`{|}"#.contains(c))
+    }
+);
+
+checked_string!(
+    /// A file extension with its dot, such as `.pdf`.
+    FileType,
+    "file type",
+    |value| {
+        value.strip_prefix('.').is_some_and(|name| {
+            !name.is_empty()
+                && name.len() <= 16
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
     }
 );
 
@@ -301,8 +318,7 @@ impl Relationship {
 }
 
 /// Windows Settings pages ReWin can open. Opening one changes nothing by itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsPage {
     DefaultApps,
     InstalledApps,
@@ -345,12 +361,25 @@ pub struct SupportedWindows {
     pub architectures: Vec<Architecture>,
 }
 
-/// A step the user takes themselves after installing.
+/// An optional step after installing. The `setup` module gives each kind its behavior.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SetupStepSpec {
+    DefaultApp(DefaultAppSpec),
+    ClipboardHistoryOff,
+    PrintScreenKey,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct FollowUp {
-    pub text: String,
-    pub settings_page: SettingsPage,
+pub struct DefaultAppSpec {
+    /// The file name of the app's program, used to recognize it as the current default.
+    pub executable: String,
+    pub file_types: Vec<FileType>,
+    /// The app's name under `RegisteredApplications`, if it has its own default apps page.
+    pub registered_name: Option<String>,
+    /// Something to do in the app before Windows can offer it.
+    pub first: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -372,7 +401,8 @@ pub struct Alternative {
     pub elevation: Elevation,
     pub supported_windows: SupportedWindows,
     pub notes: Vec<String>,
-    pub follow_ups: Vec<FollowUp>,
+    pub install_options: Vec<InstallOption>,
+    pub setup_steps: Vec<SetupStepSpec>,
     pub last_reviewed: String,
 }
 
@@ -391,8 +421,16 @@ impl Alternative {
         for note in self.notes.iter().chain(&self.license_note) {
             check_text("note", note)?;
         }
-        for follow_up in &self.follow_ups {
-            check_text("follow-up", &follow_up.text)?;
+        for step in &self.setup_steps {
+            if let SetupStepSpec::DefaultApp(app) = step {
+                check_text("executable", &app.executable)?;
+                for text in app.registered_name.iter().chain(&app.first) {
+                    check_text("setup step", text)?;
+                }
+                if app.file_types.is_empty() {
+                    return Err("a default_app step needs file_types".into());
+                }
+            }
         }
         if self.notes.is_empty() {
             return Err("at least one note about the actual effect is required".into());
@@ -411,6 +449,12 @@ impl Alternative {
             }
             if self.package_id.is_none() || self.package_manager.is_none() {
                 return Err("install needs a package_manager and a verified package_id".into());
+            }
+        }
+        for option in &self.install_options {
+            let package = self.installable_package().map(PackageId::as_str);
+            if package != Some(option.package()) {
+                return Err(format!("{option:?} belongs to {}", option.package()));
             }
         }
         Ok(())
@@ -606,7 +650,7 @@ mod tests {
         let status = r#""status": "available""#;
         let package = r#""ShareX.ShareX""#;
         let cases = [
-            (r#""schema_version": 1"#, r#""schema_version": 2"#, "schema"),
+            (r#""schema_version": 2"#, r#""schema_version": 3"#, "schema"),
             (r#""install""#, r#""run_script""#, "unknown variant"),
             (
                 status,
@@ -627,6 +671,12 @@ mod tests {
                 "https URL",
             ),
             ("2026-12-27", "YYYY-MM-DD", "last_reviewed"),
+            (
+                "sharex_send_to",
+                "ditto_start_with_windows",
+                "belongs to Ditto.Ditto",
+            ),
+            ("print_screen_key", "write_registry", "unknown variant"),
         ];
         for (from, to, expected) in cases {
             let error = load(&edited(from, to)).unwrap_err().to_string();

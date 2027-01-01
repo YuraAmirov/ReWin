@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "shell.taskbar",
   "name": "Taskbar",
   "description": "The taskbar shows running and pinned apps, the clock and the notification area.",
@@ -35,7 +35,8 @@
         "ExplorerPatcher changes how the Windows shell runs. After a Windows update, the taskbar or desktop may stop working.",
         "ReWin has not tested it, so installation is not offered."
       ],
-      "follow_ups": [],
+      "install_options": [],
+      "setup_steps": [],
       "last_reviewed": "2026-12-27"
     }
   ]

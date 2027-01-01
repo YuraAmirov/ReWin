@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.file-manager",
   "name": "File management",
   "description": "File Explorer browses, copies and organizes files and folders.",
@@ -37,7 +37,8 @@
         "File Explorer stays installed and is still used by Windows and by other apps' open and save dialogs.",
         "winget also installs the Microsoft runtime packages that Files depends on."
       ],
-      "follow_ups": [],
+      "install_options": [],
+      "setup_steps": [],
       "last_reviewed": "2026-12-27"
     }
   ]

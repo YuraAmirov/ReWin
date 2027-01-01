@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.text-editor",
   "name": "Text editing",
   "description": "Notepad opens and edits plain text files.",
@@ -34,12 +34,19 @@
         ]
       },
       "notes": [
-        "Installing Notepad++ does not remove Notepad or change which app opens text files."
+        "Installing Notepad++ does not remove Notepad or change which app opens text files.",
+        "It adds an entry to the File Explorer menu, and its own updater."
       ],
-      "follow_ups": [
+      "install_options": [],
+      "setup_steps": [
         {
-          "text": "Choose which file types open in Notepad++ yourself, in Windows Settings.",
-          "settings_page": "default_apps"
+          "kind": "default_app",
+          "executable": "notepad++.exe",
+          "file_types": [
+            ".txt"
+          ],
+          "registered_name": null,
+          "first": null
         }
       ],
       "last_reviewed": "2026-12-27"

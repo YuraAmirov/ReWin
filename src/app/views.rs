@@ -13,6 +13,7 @@ use crate::{
     history::{Outcome, Record},
     planner::{PlanStep, rollback_instructions},
     platform::{SystemInfo, Target},
+    setup::{StepStatus, StepView},
     winget::Preflight,
 };
 
@@ -198,6 +199,7 @@ impl ReWinApp {
         for alternative in &feature.alternatives {
             section(ui, "Alternative", |ui| {
                 alternative_details(ui, feature, alternative, commands);
+                self.setup_steps(ui, alternative, commands);
             });
         }
         section(ui, "What do you want to do?", |ui| {
@@ -302,6 +304,23 @@ impl ReWinApp {
                 ui.label(step.elevation.describe());
             });
             let ready = self.package_status(ui, &step, check);
+            if ready && !step.options.is_empty() {
+                field(
+                    ui,
+                    "Installer options. All are off unless you turn them on",
+                    |ui| {
+                        for (option, mut on) in step.options.iter() {
+                            if ui.checkbox(&mut on, option.label()).changed() {
+                                commands.push(Command::SetOption {
+                                    feature: step.feature_id.clone(),
+                                    option,
+                                    on,
+                                });
+                            }
+                        }
+                    },
+                );
+            }
             ui.horizontal(|ui| {
                 let enabled = ready && !self.is_changing();
                 let label = format!("Review {}...", step.alternative_name);
@@ -355,7 +374,7 @@ impl ReWinApp {
                 ui.colored_label(
                     colors.good,
                     format!(
-                        "{} is already installed. There is nothing to do.",
+                        "{} is already installed. There is nothing to install.",
                         step.alternative_name
                     ),
                 );
@@ -407,7 +426,7 @@ impl ReWinApp {
                 if let Some(feature) = self.services.catalog.feature(&activity.feature_id) {
                     for alternative in &feature.alternatives {
                         if alternative.package_id.as_ref() == Some(&activity.package_id) {
-                            follow_ups(ui, alternative, commands);
+                            self.setup_steps(ui, alternative, commands);
                         }
                     }
                 }
@@ -424,6 +443,26 @@ impl ReWinApp {
                 }
             });
         ui.add_space(4.0);
+    }
+
+    fn setup_steps(&self, ui: &mut Ui, alternative: &Alternative, commands: &mut Commands) {
+        let steps = self
+            .setup
+            .get(&alternative.id)
+            .map_or(&[][..], Vec::as_slice);
+        if steps.is_empty() {
+            return;
+        }
+        let title = format!(
+            "Finish setting up {} (optional, once installed)",
+            alternative.name
+        );
+        field(ui, &title, |ui| {
+            for step in steps {
+                setup_step(ui, step, commands);
+            }
+            ui.weak("ReWin checks these again when you come back to this window.");
+        });
     }
 
     fn history(&self, ui: &mut Ui, commands: &mut Commands) {
@@ -532,19 +571,36 @@ fn alternative_details(
             }
         }
     });
-    follow_ups(ui, alternative, commands);
 }
 
-fn follow_ups(ui: &mut Ui, alternative: &Alternative, commands: &mut Commands) {
-    if alternative.follow_ups.is_empty() {
+fn setup_step(ui: &mut Ui, step: &StepView, commands: &mut Commands) {
+    let colors = theme::palette(ui);
+    let (badge_text, color, detail) = match &step.status {
+        StepStatus::Done => ("Done", colors.good, None),
+        StepStatus::Open { current } => ("Optional", colors.accent, Some(current)),
+        StepStatus::Unknown { reason } => ("Check yourself", colors.caution, Some(reason)),
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.label(&step.title);
+        badge(ui, badge_text, color);
+    });
+    if let Some(detail) = detail {
+        ui.weak(detail);
+    }
+    if step.status == StepStatus::Done {
         return;
     }
-    field(ui, "Optional next steps, which you do yourself", |ui| {
-        for follow_up in &alternative.follow_ups {
-            ui.label(&follow_up.text);
-            settings_button(ui, follow_up.settings_page, commands);
-        }
-    });
+    if let Some(first) = &step.first {
+        ui.label(first);
+    }
+    let label = match &step.target {
+        Target::DefaultAppsFor(app) => format!("Open Settings: Default apps for {}", app.name),
+        Target::Settings(page) => format!("Open Settings: {}", page.label()),
+        Target::Website(url) => format!("Open {url}"),
+    };
+    if ui.button(label).clicked() {
+        commands.push(Command::Open(step.target.clone()));
+    }
 }
 
 fn settings_button(ui: &mut Ui, page: SettingsPage, commands: &mut Commands) {
@@ -566,6 +622,9 @@ fn history_card(ui: &mut Ui, record: &Record, commands: &mut Commands) {
         });
         let time = record.started_at.replace('T', " ").replace('Z', " UTC");
         ui.weak(format!("{time}, package {}", record.package_id));
+        if !record.options.is_empty() {
+            ui.label(format!("Installer options: {}.", record.options.join("; ")));
+        }
         if let Outcome::Failed { message } | Outcome::Unverified { message } = &record.outcome {
             ui.label(message);
         }
@@ -612,6 +671,16 @@ fn confirmation_dialog(ui: &Ui, review: &Review, commands: &mut Commands) {
                     ));
                     ui.monospace(confirmation.command_preview());
                 });
+                if !step.options.is_empty() {
+                    field(ui, "Installer options", |ui| {
+                        let (on, off) = (step.options.labels_on(), step.options.labels_off());
+                        for (state, labels) in [("Turned on", on), ("Left off", off)] {
+                            if !labels.is_empty() {
+                                ui.label(format!("{state}: {}.", labels.join("; ")));
+                            }
+                        }
+                    });
+                }
                 field(ui, "Package and source", |ui| {
                     ui.label(format!(
                         "{} from the winget community source. Project: {}",

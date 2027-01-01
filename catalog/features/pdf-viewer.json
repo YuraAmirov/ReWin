@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.pdf-viewer",
   "name": "PDF viewing",
   "description": "Microsoft Edge opens PDF files by default.",
@@ -34,12 +34,19 @@
         ]
       },
       "notes": [
-        "SumatraPDF focuses on reading. Edge stays installed and keeps its own PDF viewer."
+        "SumatraPDF focuses on reading. Edge stays installed and keeps its own PDF viewer.",
+        "winget also turns on SumatraPDF's previews in File Explorer."
       ],
-      "follow_ups": [
+      "install_options": [],
+      "setup_steps": [
         {
-          "text": "Choose which file types open in SumatraPDF yourself, in Windows Settings.",
-          "settings_page": "default_apps"
+          "kind": "default_app",
+          "executable": "SumatraPDF.exe",
+          "file_types": [
+            ".pdf"
+          ],
+          "registered_name": "SumatraPDF",
+          "first": null
         }
       ],
       "last_reviewed": "2026-12-27"

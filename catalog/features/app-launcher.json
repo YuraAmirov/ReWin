@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.app-launcher",
   "name": "App launcher and quick search",
   "description": "The Start menu search box finds apps, settings, files and web results.",
@@ -37,7 +37,8 @@
         "Flow Launcher is a separate launcher. It does not replace the Windows Search index or the Start menu.",
         "Its plugins are third-party code. ReWin does not review them."
       ],
-      "follow_ups": [],
+      "install_options": [],
+      "setup_steps": [],
       "last_reviewed": "2026-12-27"
     }
   ]

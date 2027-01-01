@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.media-player",
   "name": "Media playback",
   "description": "Media Player plays local music and video files.",
@@ -34,12 +34,21 @@
         ]
       },
       "notes": [
-        "Installing VLC does not remove Media Player."
+        "Installing VLC does not remove Media Player.",
+        "It adds a desktop shortcut, and offers itself for media files and for discs you insert."
       ],
-      "follow_ups": [
+      "install_options": [],
+      "setup_steps": [
         {
-          "text": "Choose which file types open in VLC yourself, in Windows Settings.",
-          "settings_page": "default_apps"
+          "kind": "default_app",
+          "executable": "vlc.exe",
+          "file_types": [
+            ".mp4",
+            ".mkv",
+            ".mp3"
+          ],
+          "registered_name": "VLC",
+          "first": null
         }
       ],
       "last_reviewed": "2026-12-27"

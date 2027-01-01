@@ -40,6 +40,9 @@ pub struct Record {
     pub name: String,
     pub package_id: PackageId,
     pub version: PackageVersion,
+    /// Installer options that were on, as shown to the user. Missing in older records.
+    #[serde(default)]
+    pub options: Vec<String>,
     pub outcome: Outcome,
 }
 
@@ -57,6 +60,7 @@ impl Record {
             name: approved.step().alternative_name.clone(),
             package_id: approved.step().package_id.clone(),
             version: approved.version().clone(),
+            options: approved.step().options.labels_on(),
             outcome: Outcome::Started,
         }
     }
@@ -142,8 +146,17 @@ mod tests {
             name: "ShareX".into(),
             package_id: "ShareX.ShareX".parse().unwrap(),
             version: "1.0".parse().unwrap(),
+            options: Vec::new(),
             outcome,
         }
+    }
+
+    #[test]
+    fn records_from_before_installer_options_still_load() {
+        let mut json = serde_json::to_value(record("a", Outcome::Succeeded)).unwrap();
+        json.as_object_mut().unwrap().remove("options");
+        let loaded: Record = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded, record("a", Outcome::Succeeded));
     }
 
     #[test]

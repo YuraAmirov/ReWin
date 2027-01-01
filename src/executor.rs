@@ -24,22 +24,23 @@ pub fn execute(
     let id = &approved.step().package_id;
     tracing::info!(package = %id, version = %approved.version(), "install started");
 
-    let outcome = match packages.install(id, approved.version(), on_output) {
-        InstallResult::Failed(message) => Outcome::Failed { message },
-        InstallResult::RestartRequired => Outcome::RestartRequired,
-        InstallResult::Completed => match packages.is_installed(id) {
-            Ok(true) => Outcome::Succeeded,
-            Ok(false) => Outcome::Unverified {
-                message: "winget reported success but does not list the app as installed."
-                    .to_owned(),
+    let outcome =
+        match packages.install(id, approved.version(), &approved.step().options, on_output) {
+            InstallResult::Failed(message) => Outcome::Failed { message },
+            InstallResult::RestartRequired => Outcome::RestartRequired,
+            InstallResult::Completed => match packages.is_installed(id) {
+                Ok(true) => Outcome::Succeeded,
+                Ok(false) => Outcome::Unverified {
+                    message: "winget reported success but does not list the app as installed."
+                        .to_owned(),
+                },
+                Err(problem) => Outcome::Unverified {
+                    message: format!(
+                        "winget reported success, but the check afterwards failed: {problem}"
+                    ),
+                },
             },
-            Err(problem) => Outcome::Unverified {
-                message: format!(
-                    "winget reported success, but the check afterwards failed: {problem}"
-                ),
-            },
-        },
-    };
+        };
     tracing::info!(package = %id, ?outcome, "install finished");
 
     record.outcome = outcome.clone();

@@ -14,6 +14,8 @@ ReWin is not a debloater or an optimizer. It never selects, installs or removes 
 - Lists 13 Windows features with an alternative for each. 11 of the alternatives can be installed.
 - Shows the license, risk, administrator rights and rollback limits before you decide.
 - Installs one app at a time through Windows Package Manager (`winget`).
+- Leaves the extras in ShareX's and Ditto's installers off unless you turn them on.
+- Opens the right Windows Settings page for optional steps, such as default apps, and shows when they are done.
 - Keeps a history of every change on your PC.
 - Exports and imports your choices. Importing never installs anything.
 
@@ -37,11 +39,14 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all
 ```
 
-These tests use a fake package manager and change nothing on your PC. Three more are opt-in:
+These tests use a fake package manager and change nothing on your PC. Four more are opt-in:
 
 ```powershell
 # Check the catalog and the install arguments against the real winget. Installs nothing.
 cargo test winget -- --ignored --nocapture
+
+# Read this PC's default apps and clipboard setting. Changes nothing.
+cargo test live_settings -- --ignored --nocapture
 
 # Save pictures of the main screens to target\screenshots.
 cargo test screenshots -- --ignored
@@ -53,9 +58,11 @@ cargo test screenshots -- --ignored
 |---|---|
 | `catalog` | Loads and checks the entries in [catalog/features](catalog/README.md) |
 | `planner` | Turns choices into a plan, and a confirmation into a single-use approval |
+| `install_options` | The installer extras a user can turn on, and their fixed arguments |
+| `setup` | Optional steps after an install, one file for each kind |
 | `executor` | Runs one approved change and records the result |
 | `winget` | The only code that starts a process |
-| `platform` | Windows detection, and opening links and Settings pages |
+| `platform` | Reading Windows' state, and opening links and Settings pages |
 | `app` | The interface |
 
 The executor accepts only an approval that comes from the confirmation dialog. An approval cannot be
