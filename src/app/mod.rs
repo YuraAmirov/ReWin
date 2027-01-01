@@ -15,7 +15,7 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use eframe::egui;
@@ -107,7 +107,7 @@ struct Activity {
     feature_id: String,
     package_id: PackageId,
     started: Instant,
-    lines: Vec<String>,
+    lines: Vec<(Duration, String)>,
     outcome: Option<Outcome>,
 }
 
@@ -351,7 +351,7 @@ impl ReWinApp {
                     if let Some(activity) = &mut self.activity
                         && activity.lines.len() < MAX_ACTIVITY_LINES
                     {
-                        activity.lines.push(line);
+                        activity.lines.push((activity.started.elapsed(), line));
                     }
                 }
                 Event::Finished(outcome) => {

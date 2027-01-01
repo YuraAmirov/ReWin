@@ -18,6 +18,7 @@ use crate::{
 };
 
 const CONTENT_WIDTH: f32 = 820.0;
+const LONG_INSTALL: Duration = Duration::from_secs(60);
 
 type Commands = Vec<Command>;
 
@@ -418,6 +419,9 @@ impl ReWinApp {
                     "Windows may ask for permission. ReWin does not stop an installer once it has \
                      started, because that could leave it half installed.",
                 );
+                if let Some(note) = long_install_note(activity.started.elapsed()) {
+                    ui.weak(note);
+                }
             }
             Some(Outcome::Failed { message } | Outcome::Unverified { message }) => {
                 ui.label(message);
@@ -438,8 +442,8 @@ impl ReWinApp {
             .auto_shrink([false, true])
             .stick_to_bottom(true)
             .show(ui, |ui| {
-                for line in &activity.lines {
-                    ui.monospace(line);
+                for (at, line) in &activity.lines {
+                    ui.monospace(format!("{:>4} s  {line}", at.as_secs()));
                 }
             });
         ui.add_space(4.0);
@@ -822,5 +826,21 @@ fn alternative_badges(ui: &mut Ui, alternative: &Alternative) {
     risk_badge(ui, alternative.risk);
     if alternative.status == Status::ResearchOnly {
         badge(ui, "Research only", colors.caution);
+    }
+}
+
+/// Some installers stay silent for minutes, so say why the wait is long.
+fn long_install_note(elapsed: Duration) -> Option<&'static str> {
+    (elapsed >= LONG_INSTALL).then_some("Still running. Some installers take several minutes.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_install_note_appears_only_after_a_minute() {
+        assert_eq!(long_install_note(Duration::from_secs(59)), None);
+        assert!(long_install_note(Duration::from_secs(60)).is_some());
     }
 }
