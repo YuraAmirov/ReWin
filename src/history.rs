@@ -87,10 +87,12 @@ pub struct Loaded {
 
 /// Every change in plain text, newest first, for the user to keep.
 pub fn report(loaded: &Loaded, history_file: &Path) -> String {
-    let mut text = format!(
-        "ReWin history report\nHistory file: {}\n",
-        history_file.display()
-    );
+    // Only the file name: the folder holds the Windows account name.
+    let file_name = history_file
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let mut text = format!("ReWin history report\nHistory file: {file_name}\n");
     for record in loaded.records.iter().rev() {
         let time = record.started_at.replace('T', " ").replace('Z', " UTC");
         text.push_str(&format!(
@@ -234,7 +236,9 @@ mod tests {
             records: vec![record("a", Outcome::Succeeded), record("b", failed)],
             unreadable_lines: 1,
         };
-        let text = report(&loaded, Path::new("history.jsonl"));
+        let text = report(&loaded, Path::new(r"C:\Users\someone\ReWin\history.jsonl"));
+        assert!(text.contains("History file: history.jsonl"), "{text}");
+        assert!(!text.contains("someone"), "{text}");
         assert_eq!(
             text.matches("winget uninstall --id ShareX.ShareX --exact")
                 .count(),
