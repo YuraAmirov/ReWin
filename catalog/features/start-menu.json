@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "shell.start-menu",
   "name": "Start menu",
   "description": "The Start menu lists pinned and installed apps and holds the power controls.",
@@ -35,7 +35,8 @@
         "Open-Shell hooks into the Windows shell. A Windows update can break it or change how it behaves.",
         "ReWin has not tested it, so installation is not offered."
       ],
-      "follow_ups": [],
+      "install_options": [],
+      "setup_steps": [],
       "last_reviewed": "2026-12-27"
     }
   ]

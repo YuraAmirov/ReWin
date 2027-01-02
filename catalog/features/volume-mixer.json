@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.volume-mixer",
   "name": "Per-app volume",
   "description": "The Windows volume mixer sets the output device and volume for each app.",
@@ -34,9 +34,11 @@
         ]
       },
       "notes": [
-        "EarTrumpet adds its own icon to the notification area. The Windows volume icon stays."
+        "EarTrumpet adds its own icon to the notification area. The Windows volume icon stays.",
+        "EarTrumpet is set up to start with Windows. You can change that in Settings > Apps > Startup."
       ],
-      "follow_ups": [],
+      "install_options": [],
+      "setup_steps": [],
       "last_reviewed": "2026-12-27"
     }
   ]

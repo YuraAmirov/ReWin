@@ -16,6 +16,8 @@ use egui_kittest::{Harness, kittest::Queryable};
 use super::*;
 use crate::{
     catalog::PackageVersion,
+    install_options::InstallChoices,
+    setup::fake::FakeWindows,
     winget::{InstallResult, VerifiedPackage},
 };
 
@@ -59,12 +61,12 @@ impl PackageManager for FakePackages {
         &self,
         id: &PackageId,
         version: &PackageVersion,
+        options: &InstallChoices,
         on_output: &mut dyn FnMut(String),
     ) -> InstallResult {
-        self.installs
-            .lock()
-            .unwrap()
-            .push(format!("{id} {version}"));
+        let argument = options.installer_argument().unwrap_or_default();
+        let install = format!("{id} {version} {argument}");
+        self.installs.lock().unwrap().push(install);
         on_output("Downloading".to_owned());
         if let Some(hold) = &*self.hold.lock().unwrap() {
             hold.recv().unwrap();
@@ -76,10 +78,15 @@ impl PackageManager for FakePackages {
 type App = Harness<'static, ReWinApp>;
 
 fn start(name: &str, packages: &Arc<FakePackages>) -> App {
+    start_with(name, packages, Arc::default())
+}
+
+fn start_with(name: &str, packages: &Arc<FakePackages>, windows: Arc<FakeWindows>) -> App {
     let services = Services {
         catalog: Catalog::embedded().unwrap(),
         system: SystemInfo::for_tests(),
         packages: Arc::clone(packages) as Arc<dyn PackageManager>,
+        windows,
         history: History::for_tests(name),
         open: Box::new(|_| Ok(())),
     };
@@ -93,7 +100,8 @@ fn start(name: &str, packages: &Arc<FakePackages>) -> App {
 
 fn click(harness: &mut App, label: &str) {
     harness.get_by_label(label).click();
-    harness.run_steps(4);
+    // A new dialog needs a few frames to settle into place.
+    harness.run_steps(8);
 }
 
 fn wait_for(harness: &mut App, what: &str, done: impl Fn(&ReWinApp) -> bool) {
@@ -112,7 +120,7 @@ fn wait_for(harness: &mut App, what: &str, done: impl Fn(&ReWinApp) -> bool) {
 fn plan_sharex(harness: &mut App) {
     click(harness, "Details: Screenshots and screen capture");
     click(harness, "Install ShareX");
-    click(harness, "Go to your plan");
+    click(harness, "Your plan (1)");
     wait_for(harness, "the package check", |app| {
         app.checks.values().all(|c| matches!(c, Check::Done(_)))
     });
@@ -152,7 +160,7 @@ fn installing_needs_the_box_ticked_and_the_button_pressed() {
     packages.installed.store(true, Ordering::SeqCst);
     click(&mut harness, "Install now");
     assert_eq!(finish(&mut harness), Outcome::Succeeded);
-    assert_eq!(packages.installs(), ["ShareX.ShareX 1.2.3"]);
+    assert_eq!(packages.installs(), ["ShareX.ShareX 1.2.3 /TASKS="]);
 }
 
 #[test]
@@ -219,6 +227,46 @@ fn a_second_change_waits_for_the_first() {
 }
 
 #[test]
+fn only_the_installer_options_the_user_ticks_are_used() {
+    let packages = FakePackages::new(InstallResult::Completed);
+    let mut harness = start("options", &packages);
+    plan_sharex(&mut harness);
+    click(&mut harness, InstallOption::SharexPrintScreen.label());
+    click(&mut harness, "Review ShareX...");
+    click(
+        &mut harness,
+        "I have read this and want to make this change",
+    );
+    click(&mut harness, "Install now");
+    finish(&mut harness);
+    let expected = "ShareX.ShareX 1.2.3 /TASKS=DisablePrintScreenKeyForSnippingTool";
+    assert_eq!(packages.installs(), [expected]);
+}
+
+#[test]
+fn a_step_is_marked_done_after_the_user_returns_from_settings() {
+    let packages = FakePackages::new(InstallResult::Completed);
+    let windows = Arc::new(FakeWindows {
+        registered: vec!["SumatraPDF"],
+        ..Default::default()
+    });
+    windows.set_default(".pdf", "Microsoft Edge", Some("msedge.exe"));
+    let mut harness = start_with("setup", &packages, Arc::clone(&windows));
+    click(&mut harness, "Details: PDF viewing");
+    harness.get_by_label("Now: .pdf opens in Microsoft Edge.");
+    click(&mut harness, "Open Settings: Default apps for SumatraPDF");
+
+    harness.input_mut().focused = false;
+    harness.run_steps(2);
+    windows.set_default(".pdf", "SumatraPDF", Some("SumatraPDF.exe"));
+    harness.run_steps(2);
+    assert!(harness.query_by_label("Done").is_none());
+    harness.input_mut().focused = true;
+    harness.run_steps(3);
+    harness.get_by_label("Done");
+}
+
+#[test]
 fn research_only_entries_cannot_be_selected() {
     let packages = FakePackages::new(InstallResult::Completed);
     let mut harness = start("research", &packages);
@@ -236,11 +284,17 @@ fn screenshots() {
     let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/target/screenshots");
     fs::create_dir_all(directory).unwrap();
     let packages = FakePackages::new(InstallResult::Completed);
-    let mut harness = start("screenshots", &packages);
+    let windows = Arc::new(FakeWindows {
+        registered: vec!["VLC"],
+        ..Default::default()
+    });
+    windows.set_default(".mp4", "Media Player", None);
+    windows.set_default(".mp3", "VLC media player", Some("vlc.exe"));
+    let mut harness = start_with("screenshots", &packages, windows);
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         theme::apply(&harness.ctx);
         harness.ctx.set_theme(theme);
-        harness.set_size(egui::vec2(1080.0, 760.0));
+        harness.set_size(egui::vec2(1080.0, 860.0));
         harness.state_mut().page = Page::Catalog;
         harness.state_mut().selections = Selections::default();
         harness.run_steps(4);
@@ -255,6 +309,12 @@ fn screenshots() {
         click(&mut harness, "Review ShareX...");
         save(&mut harness, "confirm");
         click(&mut harness, "Cancel");
+        click(&mut harness, "Browse");
+        harness.state_mut().search = "vlc".to_owned();
+        harness.run_steps(2);
+        click(&mut harness, "Details: Media playback");
+        save(&mut harness, "setup");
+        harness.state_mut().search.clear();
         harness.state_mut().page = Page::Feature("shell.taskbar".to_owned());
         harness.run_steps(4);
         save(&mut harness, "research-only");

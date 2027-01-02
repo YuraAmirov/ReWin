@@ -24,9 +24,11 @@ use crate::{
     catalog::{Catalog, Category, PackageId},
     executor,
     history::{History, Loaded, Outcome},
+    install_options::InstallOption,
     planner::{self, Confirmation, PlanStep, Selections},
     platform::{SystemInfo, Target},
     profile,
+    setup::{self, StepView, WindowsSettings},
     winget::{PackageManager, Preflight},
 };
 
@@ -39,6 +41,7 @@ pub struct Services {
     pub catalog: Catalog,
     pub system: SystemInfo,
     pub packages: Arc<dyn PackageManager>,
+    pub windows: Arc<dyn WindowsSettings>,
     pub history: History,
     pub open: Opener,
 }
@@ -62,6 +65,11 @@ enum Command {
         alternative: String,
     },
     ClearChoice(String),
+    SetOption {
+        feature: String,
+        option: InstallOption,
+        on: bool,
+    },
     CheckAgain,
     Review(Box<PlanStep>),
     Acknowledge(bool),
@@ -113,6 +121,9 @@ pub struct ReWinApp {
     review: Option<Review>,
     activity: Option<Activity>,
     history: Result<Loaded, String>,
+    /// The optional steps now on screen, by alternative.
+    setup: BTreeMap<String, Vec<StepView>>,
+    had_focus: bool,
     notice: Option<String>,
     close_prompt: bool,
     close_anyway: bool,
@@ -134,6 +145,8 @@ impl ReWinApp {
             review: None,
             activity: None,
             history: Ok(Loaded::default()),
+            setup: BTreeMap::new(),
+            had_focus: true,
             notice: None,
             close_prompt: false,
             close_anyway: false,
@@ -147,6 +160,7 @@ impl ReWinApp {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.receive_events();
         self.guard_close(ui.ctx());
+        self.check_setup_on_return(ui.ctx());
         for command in self.view(ui) {
             self.apply(command, ui.ctx());
         }
@@ -169,6 +183,7 @@ impl ReWinApp {
             Command::Go(page) => {
                 self.page = page;
                 self.check_packages(ctx);
+                self.check_setup();
             }
             Command::Search(text) => self.search = text,
             Command::Filter(category) => self.category = category,
@@ -184,6 +199,16 @@ impl ReWinApp {
                 }
             }
             Command::ClearChoice(feature) => self.selections.clear(&feature),
+            Command::SetOption {
+                feature,
+                option,
+                on,
+            } => {
+                let catalog = &self.services.catalog;
+                if let Err(error) = self.selections.set_option(catalog, &feature, option, on) {
+                    self.notice = Some(error.to_string());
+                }
+            }
             Command::CheckAgain => {
                 self.checks
                     .retain(|_, check| matches!(check, Check::Running));
@@ -233,6 +258,34 @@ impl ReWinApp {
                 ctx.request_repaint();
             });
         }
+    }
+
+    /// Reads the state of the optional steps that are on screen. It never runs in the background.
+    fn check_setup(&mut self) {
+        let installed = self.activity.as_ref().map(|a| a.feature_id.as_str());
+        let open = match &self.page {
+            Page::Feature(id) => Some(id.as_str()),
+            _ => None,
+        };
+        self.setup = installed
+            .into_iter()
+            .chain(open)
+            .filter_map(|id| self.services.catalog.feature(id))
+            .flat_map(|feature| &feature.alternatives)
+            .map(|alternative| {
+                let steps = setup::check(&alternative.setup_steps, &*self.services.windows);
+                (alternative.id.clone(), steps)
+            })
+            .collect();
+    }
+
+    /// The user comes back from Windows Settings by returning to this window.
+    fn check_setup_on_return(&mut self, ctx: &egui::Context) {
+        let has_focus = ctx.input(|input| input.focused);
+        if has_focus && !self.had_focus {
+            self.check_setup();
+        }
+        self.had_focus = has_focus;
     }
 
     fn review(&mut self, step: &PlanStep) {
@@ -308,6 +361,7 @@ impl ReWinApp {
                         activity.outcome = Some(outcome);
                     }
                     self.reload_history();
+                    self.check_setup();
                 }
             }
         }

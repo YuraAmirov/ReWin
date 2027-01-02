@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.terminal",
   "name": "Terminal",
   "description": "Windows Terminal hosts PowerShell, Command Prompt and other shells in tabs.",
@@ -26,7 +26,7 @@
       ],
       "status": "available",
       "risk": "low",
-      "elevation": "possible",
+      "elevation": "required",
       "supported_windows": {
         "min_build": 22000,
         "architectures": [
@@ -35,9 +35,11 @@
       },
       "notes": [
         "Windows Terminal stays installed and remains the default terminal.",
-        "At the last review, the newest stable release was from February 2024."
+        "At the last review, the newest stable release was from February 2024.",
+        "It adds \"Open WezTerm here\" to the File Explorer menu, and its folder to the system PATH."
       ],
-      "follow_ups": [],
+      "install_options": [],
+      "setup_steps": [],
       "last_reviewed": "2026-12-27"
     }
   ]

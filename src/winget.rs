@@ -14,6 +14,7 @@ use thiserror::Error;
 
 use crate::{
     catalog::{PackageId, PackageVersion},
+    install_options::InstallChoices,
     platform,
 };
 
@@ -85,14 +86,19 @@ pub trait PackageManager: Send + Sync {
         &self,
         id: &PackageId,
         version: &PackageVersion,
+        options: &InstallChoices,
         on_output: &mut dyn FnMut(String),
     ) -> InstallResult;
 }
 
 /// Agreement-accepting and hash-skipping flags are left out on purpose. If winget needs an
 /// agreement it fails, and ReWin tells the user how to read and accept it themselves.
-pub fn install_args<'a>(id: &'a PackageId, version: &'a PackageVersion) -> [&'a str; 10] {
-    [
+pub fn install_args(
+    id: &PackageId,
+    version: &PackageVersion,
+    options: &InstallChoices,
+) -> Vec<String> {
+    let mut args = [
         "install",
         "--id",
         id.as_str(),
@@ -104,6 +110,12 @@ pub fn install_args<'a>(id: &'a PackageId, version: &'a PackageVersion) -> [&'a 
         "--no-upgrade",
         "--disable-interactivity",
     ]
+    .map(str::to_owned)
+    .to_vec();
+    if let Some(argument) = options.installer_argument() {
+        args.extend(["--custom".to_owned(), argument]);
+    }
+    args
 }
 
 #[derive(Debug, Error)]
@@ -229,10 +241,13 @@ impl PackageManager for Winget {
         &self,
         id: &PackageId,
         version: &PackageVersion,
+        options: &InstallChoices,
         on_output: &mut dyn FnMut(String),
     ) -> InstallResult {
+        let args = install_args(id, version, options);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
         // No timeout: stopping an installer part-way could leave a broken installation.
-        match self.run(&install_args(id, version), None, on_output) {
+        match self.run(&args, None, on_output) {
             Ok(0) => InstallResult::Completed,
             Ok(REBOOT_REQUIRED_TO_FINISH | REBOOT_INITIATED) => InstallResult::RestartRequired,
             Ok(code) => InstallResult::Failed(explain(code)),
@@ -328,7 +343,10 @@ fn printable(bytes: &[u8]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+    use crate::install_options::InstallOption;
 
     fn sharex() -> PackageId {
         "ShareX.ShareX".parse().unwrap()
@@ -341,7 +359,7 @@ mod tests {
     #[test]
     fn install_never_accepts_terms_or_skips_checks() {
         let (id, version) = (sharex(), "22.5.0".parse().unwrap());
-        let args = install_args(&id, &version);
+        let args = install_args(&id, &version, &InstallChoices::default());
         for forbidden in ["--accept", "--force", "--ignore", "--override", "--custom"] {
             assert!(
                 !args.iter().any(|a| a.starts_with(forbidden)),
@@ -349,7 +367,7 @@ mod tests {
             );
         }
         assert!(args.windows(2).any(|w| w == ["--version", "22.5.0"]));
-        assert!(args.contains(&"--no-upgrade"));
+        assert!(args.contains(&"--no-upgrade".to_owned()));
     }
 
     #[test]
@@ -404,10 +422,19 @@ mod tests {
     #[ignore = "needs winget and an internet connection"]
     fn winget_accepts_the_install_arguments() {
         let id = "ReWin.ThisPackageDoesNotExist".parse().unwrap();
-        let result = Winget::detect().install(&id, &"1.0".parse().unwrap(), &mut |_| {});
-        assert_eq!(
-            result,
-            InstallResult::Failed(explain(NO_APPLICATIONS_FOUND))
-        );
+        let version = "1.0".parse().unwrap();
+        let sharex = [
+            InstallOption::SharexPrintScreen,
+            InstallOption::SharexSendTo,
+        ];
+        let all_on = InstallChoices::new(&sharex, &sharex.iter().copied().collect());
+        let all_off = InstallChoices::new(&sharex, &BTreeSet::new());
+        for options in [InstallChoices::default(), all_off, all_on] {
+            let result = Winget::detect().install(&id, &version, &options, &mut |_| {});
+            assert_eq!(
+                result,
+                InstallResult::Failed(explain(NO_APPLICATIONS_FOUND))
+            );
+        }
     }
 }

@@ -4,13 +4,14 @@
 //! [`Confirmation::approve`], it cannot be cloned, and running it consumes it. Every change
 //! therefore needs its own confirmation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
     catalog::{Alternative, Catalog, Elevation, HttpsUrl, PackageId, PackageVersion, Risk},
+    install_options::{InstallChoices, InstallOption},
     platform::SystemInfo,
     winget::{self, Preflight, VerifiedPackage},
 };
@@ -24,11 +25,20 @@ pub enum ChoiceError {
     },
     #[error("ReWin does not offer to install {0}")]
     NotInstallable(String),
+    #[error("the installer option \"{}\" does not belong to this app", .0.label())]
+    OptionNotOffered(InstallOption),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    pub alternative: String,
+    /// Installer options the user turned on.
+    pub options: BTreeSet<InstallOption>,
 }
 
 /// The alternatives the user picked, at most one per feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Selections(BTreeMap<String, String>);
+pub struct Selections(BTreeMap<String, Choice>);
 
 impl Selections {
     pub fn choose(
@@ -46,8 +56,35 @@ impl Selections {
         if alternative.installable_package().is_none() {
             return Err(ChoiceError::NotInstallable(alternative.name.clone()));
         }
-        self.0
-            .insert(feature_id.to_owned(), alternative_id.to_owned());
+        if self.chosen(feature_id) != Some(alternative_id) {
+            let choice = Choice {
+                alternative: alternative_id.to_owned(),
+                options: BTreeSet::new(),
+            };
+            self.0.insert(feature_id.to_owned(), choice);
+        }
+        Ok(())
+    }
+
+    pub fn set_option(
+        &mut self,
+        catalog: &Catalog,
+        feature_id: &str,
+        option: InstallOption,
+        on: bool,
+    ) -> Result<(), ChoiceError> {
+        let choice = self.0.get_mut(feature_id);
+        let offered = choice.filter(|choice| {
+            catalog
+                .find(feature_id, &choice.alternative)
+                .is_some_and(|(_, alternative)| alternative.install_options.contains(&option))
+        });
+        let choice = offered.ok_or(ChoiceError::OptionNotOffered(option))?;
+        if on {
+            choice.options.insert(option);
+        } else {
+            choice.options.remove(&option);
+        }
         Ok(())
     }
 
@@ -56,11 +93,11 @@ impl Selections {
     }
 
     pub fn chosen(&self, feature_id: &str) -> Option<&str> {
-        self.0.get(feature_id).map(String::as_str)
+        self.0.get(feature_id).map(|c| c.alternative.as_str())
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.0.iter().map(|(f, a)| (f.as_str(), a.as_str()))
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Choice)> {
+        self.0.iter().map(|(f, c)| (f.as_str(), c))
     }
 
     pub fn len(&self) -> usize {
@@ -91,6 +128,7 @@ pub struct PlanStep {
     pub risk: Risk,
     pub elevation: Elevation,
     pub impact: Vec<String>,
+    pub options: InstallChoices,
     /// Unmet prerequisites. The step cannot be confirmed while any remain.
     pub blockers: Vec<String>,
 }
@@ -110,8 +148,8 @@ pub fn build_plan(
 ) -> Vec<PlanStep> {
     selections
         .iter()
-        .filter_map(|(feature_id, alternative_id)| {
-            let (feature, alternative) = catalog.find(feature_id, alternative_id)?;
+        .filter_map(|(feature_id, choice)| {
+            let (feature, alternative) = catalog.find(feature_id, &choice.alternative)?;
             Some(PlanStep {
                 feature_id: feature.id.clone(),
                 feature_name: feature.name.clone(),
@@ -123,6 +161,7 @@ pub fn build_plan(
                 risk: alternative.risk,
                 elevation: alternative.elevation,
                 impact: alternative.notes.clone(),
+                options: InstallChoices::new(&alternative.install_options, &choice.options),
                 blockers: blockers(alternative, system),
             })
         })
@@ -194,7 +233,8 @@ impl Confirmation {
 
     /// The exact command that will run, for display only.
     pub fn command_preview(&self) -> String {
-        let args = winget::install_args(self.package.id(), self.package.version());
+        let (id, version) = (self.package.id(), self.package.version());
+        let args = winget::install_args(id, version, &self.step.options);
         format!("winget {}", args.join(" "))
     }
 
@@ -262,6 +302,33 @@ mod tests {
             Err(ChoiceError::Unknown { .. })
         ));
         assert!(selections.is_empty());
+    }
+
+    #[test]
+    fn installer_options_start_off_and_must_belong_to_the_app() {
+        let step = sharex_step(&SystemInfo::for_tests());
+        assert!(step.options.iter().all(|(_, on)| !on));
+
+        let catalog = Catalog::embedded().unwrap();
+        let mut selections = Selections::default();
+        let (feature, option) = ("workflow.screenshots", InstallOption::SharexPrintScreen);
+        assert!(
+            selections
+                .set_option(&catalog, feature, option, true)
+                .is_err()
+        );
+        selections.choose(&catalog, feature, "sharex").unwrap();
+        selections
+            .set_option(&catalog, feature, option, true)
+            .unwrap();
+        let other = InstallOption::DittoStartWithWindows;
+        assert_eq!(
+            selections.set_option(&catalog, feature, other, true),
+            Err(ChoiceError::OptionNotOffered(other))
+        );
+        let plan = build_plan(&catalog, &selections, &SystemInfo::for_tests());
+        let on: Vec<_> = plan[0].options.iter().filter(|(_, on)| *on).collect();
+        assert_eq!(on, [(option, true)]);
     }
 
     #[test]

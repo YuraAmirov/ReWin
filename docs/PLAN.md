@@ -28,10 +28,12 @@ records progress. Update it in the same change as the code.
 
 ### 4. User-controlled configuration: started
 
-- [x] Buttons that open the relevant Windows Settings page
+- [x] Buttons that open the right Windows Settings page, and show when a step is done
 - [x] Export and import of choices
+- [x] Research supported Windows APIs for the optional next steps
+- [x] Automate or guide those steps, see [the design](AUTOMATION.md)
+- [ ] Check the steps and installer options with real installs
 - [ ] Hotkey instructions for each app
-- [ ] Research supported Windows APIs for selected settings
 
 ### 5. Disable or uninstall: not started
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "workflow.image-viewer",
   "name": "Image viewing",
   "description": "Photos opens, organizes and edits pictures.",
@@ -37,10 +37,18 @@
         "ImageGlass is an image viewer. It does not replace the photo library features in Photos.",
         "Some features need the paid Pro edition."
       ],
-      "follow_ups": [
+      "install_options": [],
+      "setup_steps": [
         {
-          "text": "Choose which file types open in ImageGlass yourself, in Windows Settings.",
-          "settings_page": "default_apps"
+          "kind": "default_app",
+          "executable": "ImageGlass.exe",
+          "file_types": [
+            ".jpg",
+            ".png",
+            ".webp"
+          ],
+          "registered_name": "ImageGlass",
+          "first": "First, turn on file type associations in ImageGlass's own settings."
         }
       ],
       "last_reviewed": "2026-12-27"

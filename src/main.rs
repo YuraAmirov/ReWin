@@ -11,7 +11,7 @@ use rewin::{
     app::{ReWinApp, Services},
     catalog::Catalog,
     history::History,
-    platform::{self, SystemInfo},
+    platform::{self, LiveSettings, SystemInfo},
     winget::Winget,
 };
 
@@ -50,6 +50,7 @@ fn run() -> Result<(), String> {
         catalog: Catalog::embedded().map_err(|error| error.to_string())?,
         system,
         packages: Arc::new(Winget::detect()),
+        windows: Arc::new(LiveSettings),
         history: History::new(data_dir.join("history.jsonl")),
         open: Box::new(platform::open),
     };
