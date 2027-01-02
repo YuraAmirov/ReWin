@@ -1,0 +1,30 @@
+# Third-party notices
+
+ReWin is available under the [MIT License](LICENSE). The Windows x64 program also contains the Rust
+crates and fonts listed here, each under its own license. The apps in the ReWin catalog are not part
+of ReWin; `winget` downloads them from their own publishers.
+
+This file is generated. Do not edit it by hand: run `scripts\third-party-notices.ps1`.
+
+## Crate licenses
+
+| License | Crates |
+|---|---|
+{{#each overview}}
+| {{{name}}} (`{{{id}}}`) | {{count}} |
+{{/each}}
+
+{{#each licenses}}
+## {{{name}}}
+
+Used by:
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} - <{{{crate.repository}}}>{{/if}}
+{{/each}}
+
+```text
+{{{text}}}
+```
+
+{{/each}}
