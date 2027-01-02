@@ -20,7 +20,10 @@ pub enum InstallOption {
 impl InstallOption {
     pub fn label(self) -> &'static str {
         match self {
-            Self::SharexPrintScreen => "Use Print Screen for ShareX instead of Snipping Tool",
+            Self::SharexPrintScreen => {
+                "Use Print Screen for ShareX instead of Snipping Tool. Changes the Print Screen key. \
+             Windows does not restore it when ShareX is removed."
+            }
             Self::SharexStartWithWindows => "Start ShareX when Windows starts",
             Self::SharexExplorerMenu => "Add \"Upload with ShareX\" to the File Explorer menu",
             Self::SharexSendTo => "Add ShareX to the Send to menu",
