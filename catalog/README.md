@@ -2,6 +2,7 @@
 
 Each file in `features` describes one Windows feature and its alternatives. The files are data only.
 ReWin rejects unknown fields, unknown actions and anything that looks like a command.
+See the [FAQ](../docs/FAQ.md) for the limits of the alternatives in this catalog.
 
 ## Add or change an entry
 

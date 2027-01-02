@@ -6,6 +6,7 @@ ReWin is an open-source Windows customization orchestrator. It shows what a Wind
 suggests an alternative, and installs that alternative only after you review and confirm the change.
 
 ReWin is not a debloater or an optimizer. It never selects, installs or removes anything by itself.
+See the [FAQ](docs/FAQ.md) for what ReWin does and does not change.
 
 > **Status: early development.** There is no release yet. See the [plan](docs/PLAN.md).
 
