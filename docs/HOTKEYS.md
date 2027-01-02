@@ -51,8 +51,7 @@ Source: [shortcut settings](https://github.com/File-New-Project/EarTrumpet/blob/
 
 ## Flow Launcher 2.1.4
 
-- Press **Alt+Space** and start typing. While Flow Launcher runs, this key no longer opens a window's
-  menu.
+- Press **Alt+Space** and start typing.
 - Change the key in **Settings > Hotkeys > Open Flow Launcher**.
 
 Source: [default hotkey](https://github.com/Flow-Launcher/Flow.Launcher/blob/v2.1.4/Flow.Launcher.Infrastructure/UserSettings/Settings.cs#L41)
