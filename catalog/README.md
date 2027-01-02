@@ -21,7 +21,7 @@ ReWin rejects unknown fields, unknown actions and anything that looks like a com
 | `elevation` | `Scope` and `ElevationRequirement` in the package's [winget manifest](https://github.com/microsoft/winget-pkgs). Use `possible` if they do not say. |
 | `notes` | What the user will notice, what stays under Windows' control, and what the installer changes by default. Read the installer script or package files: look for startup entries, Explorer menus, shortcuts and PATH changes. |
 | `install_options` | Extras the installer turns on by default. Each needs a fixed argument in [src/install_options.rs](../src/install_options.rs). |
-| `setup_steps` | Optional steps after installing: `default_app`, `clipboard_history_off` or `print_screen_key`. |
+| `setup_steps` | Optional steps after installing: `default_app`, `clipboard_history_off`, `print_screen_key` or `search_settings`. |
 | `registered_name` | The app's value under `Software\RegisteredApplications`. Use `null` if it has none. |
 
 `supported_windows` is the range ReWin offers the app on. It is not a claim that every version in the

@@ -14,7 +14,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     catalog::{PackageId, PackageVersion},
-    planner::{ApprovedInstall, OperationKind},
+    planner::{ApprovedInstall, OperationKind, uninstall_command},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +30,18 @@ pub enum Outcome {
     Failed {
         message: String,
     },
+}
+
+impl Outcome {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Started => "Started, no result recorded",
+            Self::Succeeded => "Installed",
+            Self::RestartRequired => "Restart Windows to finish",
+            Self::Unverified { .. } => "Could not be verified",
+            Self::Failed { .. } => "Failed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +83,70 @@ pub struct Loaded {
     /// Oldest first.
     pub records: Vec<Record>,
     pub unreadable_lines: usize,
+}
+
+/// Every change in plain text, newest first, for the user to keep.
+pub fn report(loaded: &Loaded, history_file: &Path) -> String {
+    // Only the file name: the folder holds the Windows account name.
+    let file_name = history_file
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let mut text = format!("ReWin history report\nHistory file: {file_name}\n");
+    for record in loaded.records.iter().rev() {
+        let time = record.started_at.replace('T', " ").replace('Z', " UTC");
+        text.push_str(&format!(
+            "\n{time}  Install {} {}\n  Result: {}\n  Package: {}\n",
+            record.name,
+            record.version,
+            record.outcome.label(),
+            record.package_id
+        ));
+        if !record.options.is_empty() {
+            let options = record.options.join("; ");
+            text.push_str(&format!("  Installer options: {options}.\n"));
+        }
+        if let Outcome::Failed { message } | Outcome::Unverified { message } = &record.outcome {
+            text.push_str(&format!("  Details: {message}\n"));
+        }
+        if !matches!(record.outcome, Outcome::Failed { .. }) {
+            let command = uninstall_command(&record.package_id);
+            text.push_str(&format!("  To remove it: {command}\n"));
+        }
+    }
+    if loaded.unreadable_lines > 0 {
+        text.push_str(&format!(
+            "\n{} damaged line(s) in the history file were skipped.\n",
+            loaded.unreadable_lines
+        ));
+    }
+    text
+}
+
+/// A short text for a public bug report. Error messages can quote paths from this PC, so only the
+/// winget code is taken from them, and times are cut to the day.
+pub fn summary(loaded: &Loaded, windows: &str) -> String {
+    let mut text = format!("ReWin {}, {windows}\n", env!("CARGO_PKG_VERSION"));
+    for record in loaded.records.iter().rev() {
+        let day = record.started_at.get(..10).unwrap_or_default();
+        text.push_str(&format!(
+            "- {day} {} {}: {}",
+            record.name,
+            record.version,
+            record.outcome.label()
+        ));
+        if let Outcome::Failed { message } = &record.outcome
+            && let Some((_, rest)) = message.split_once("(winget code ")
+            && let Some((code, _)) = rest.split_once(')')
+        {
+            text.push_str(&format!(" (winget code {code})"));
+        }
+        if !record.options.is_empty() {
+            text.push_str(&format!(". Options: {}", record.options.join("; ")));
+        }
+        text.push('\n');
+    }
+    text
 }
 
 #[derive(Debug, Clone)]
@@ -149,6 +225,45 @@ mod tests {
             options: Vec::new(),
             outcome,
         }
+    }
+
+    #[test]
+    fn report_offers_removal_only_for_changes_that_may_have_happened() {
+        let failed = Outcome::Failed {
+            message: "no space".into(),
+        };
+        let loaded = Loaded {
+            records: vec![record("a", Outcome::Succeeded), record("b", failed)],
+            unreadable_lines: 1,
+        };
+        let text = report(&loaded, Path::new(r"C:\Users\someone\ReWin\history.jsonl"));
+        assert!(text.contains("History file: history.jsonl"), "{text}");
+        assert!(!text.contains("someone"), "{text}");
+        assert_eq!(
+            text.matches("winget uninstall --id ShareX.ShareX --exact")
+                .count(),
+            1
+        );
+        assert!(text.contains("Details: no space"), "{text}");
+        assert!(text.contains("1 damaged line(s)"), "{text}");
+    }
+
+    #[test]
+    fn summary_has_no_paths_or_times_of_day() {
+        let failed = Outcome::Failed {
+            message: r"Could not write C:\Users\someone\x (winget code 0x8A150105)".into(),
+        };
+        let loaded = Loaded {
+            records: vec![record("a", failed)],
+            unreadable_lines: 0,
+        };
+        let text = summary(&loaded, "Windows 11");
+        assert!(!text.contains("someone"), "{text}");
+        assert!(!text.contains("00:00"), "{text}");
+        assert!(
+            text.contains("- 2026-12-27 ShareX 1.0: Failed (winget code 0x8A150105)"),
+            "{text}"
+        );
     }
 
     #[test]

@@ -82,9 +82,18 @@ fn start(name: &str, packages: &Arc<FakePackages>) -> App {
 }
 
 fn start_with(name: &str, packages: &Arc<FakePackages>, windows: Arc<FakeWindows>) -> App {
+    start_on(SystemInfo::for_tests(), name, packages, windows)
+}
+
+fn start_on(
+    system: SystemInfo,
+    name: &str,
+    packages: &Arc<FakePackages>,
+    windows: Arc<FakeWindows>,
+) -> App {
     let services = Services {
         catalog: Catalog::embedded().unwrap(),
-        system: SystemInfo::for_tests(),
+        system,
         packages: Arc::clone(packages) as Arc<dyn PackageManager>,
         windows,
         history: History::for_tests(name),
@@ -224,6 +233,88 @@ fn a_second_change_waits_for_the_first() {
     release.send(()).unwrap();
     finish(&mut harness);
     assert_eq!(packages.installs().len(), 1);
+}
+
+#[test]
+fn escape_cancels_the_confirmation_without_installing() {
+    let packages = FakePackages::new(InstallResult::Completed);
+    let mut harness = start("escape", &packages);
+    plan_sharex(&mut harness);
+    click(&mut harness, "Review ShareX...");
+    click(
+        &mut harness,
+        "I have read this and want to make this change",
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(8);
+    assert!(harness.state().review.is_none());
+    assert!(packages.installs().is_empty());
+}
+
+#[test]
+fn a_change_can_be_confirmed_with_the_keyboard() {
+    let packages = FakePackages::new(InstallResult::Completed);
+    let mut harness = start("keyboard", &packages);
+    plan_sharex(&mut harness);
+    click(&mut harness, "Review ShareX...");
+    for (label, key) in [
+        (
+            "I have read this and want to make this change",
+            egui::Key::Space,
+        ),
+        ("Install now", egui::Key::Enter),
+    ] {
+        harness.get_by_label(label).focus();
+        harness.run_steps(2);
+        harness.key_press(key);
+        harness.run_steps(8);
+    }
+    finish(&mut harness);
+    assert_eq!(packages.installs().len(), 1);
+}
+
+#[test]
+fn an_older_windows_gets_one_clear_notice() {
+    let packages = FakePackages::new(InstallResult::Completed);
+    let system = SystemInfo {
+        build: 19045,
+        ..SystemInfo::for_tests()
+    };
+    let harness = start_on(system, "windows-10", &packages, Arc::default());
+    harness.get_by_label("ReWin is made for Windows 11");
+}
+
+#[test]
+fn the_history_summary_can_be_copied() {
+    let packages = FakePackages::new(InstallResult::Failed("no space".into()));
+    let mut harness = start("copy", &packages);
+    plan_sharex(&mut harness);
+    click(&mut harness, "Review ShareX...");
+    click(
+        &mut harness,
+        "I have read this and want to make this change",
+    );
+    click(&mut harness, "Install now");
+    wait_for(&mut harness, "the install to finish", |app| {
+        app.activity.as_ref().is_some_and(|a| a.outcome.is_some())
+    });
+    click(&mut harness, "History");
+
+    harness.get_by_label("Copy summary").click();
+    let copied = (0..4).find_map(|_| {
+        harness.step();
+        harness
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                _ => None,
+            })
+    });
+    fs::remove_file(harness.state().services.history.path()).unwrap();
+    assert!(copied.unwrap().contains("ShareX 1.2.3: Failed"));
 }
 
 #[test]

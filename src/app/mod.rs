@@ -15,7 +15,7 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use eframe::egui;
@@ -23,7 +23,7 @@ use eframe::egui;
 use crate::{
     catalog::{Catalog, Category, PackageId},
     executor,
-    history::{History, Loaded, Outcome},
+    history::{self, History, Loaded, Outcome},
     install_options::InstallOption,
     planner::{self, Confirmation, PlanStep, Selections},
     platform::{SystemInfo, Target},
@@ -79,6 +79,9 @@ enum Command {
     Open(Target),
     ImportProfile,
     ExportProfile,
+    SaveReport,
+    CopySummary,
+    CheckSteps,
     DismissNotice,
     KeepOpen,
     CloseAnyway,
@@ -107,7 +110,7 @@ struct Activity {
     feature_id: String,
     package_id: PackageId,
     started: Instant,
-    lines: Vec<String>,
+    lines: Vec<(Duration, String)>,
     outcome: Option<Outcome>,
 }
 
@@ -230,6 +233,14 @@ impl ReWinApp {
             Command::Open(target) => self.notice = (self.services.open)(&target).err(),
             Command::ImportProfile => self.import_profile(ctx),
             Command::ExportProfile => self.export_profile(),
+            Command::SaveReport => self.save_report(),
+            Command::CopySummary => {
+                if let Ok(loaded) = &self.history {
+                    ctx.copy_text(history::summary(loaded, &self.services.system.describe()));
+                    self.notice = Some("Copied. You can paste it into a bug report.".to_owned());
+                }
+            }
+            Command::CheckSteps => self.check_setup(),
             Command::DismissNotice => self.notice = None,
             Command::KeepOpen => self.close_prompt = false,
             Command::CloseAnyway => {
@@ -351,7 +362,7 @@ impl ReWinApp {
                     if let Some(activity) = &mut self.activity
                         && activity.lines.len() < MAX_ACTIVITY_LINES
                     {
-                        activity.lines.push(line);
+                        activity.lines.push((activity.started.elapsed(), line));
                     }
                 }
                 Event::Finished(outcome) => {
@@ -414,6 +425,22 @@ impl ReWinApp {
         self.notice = Some(match result {
             Ok(()) => format!("Saved your choices to {}.", path.display()),
             Err(error) => format!("Could not save your choices: {error}"),
+        });
+    }
+
+    fn save_report(&mut self) {
+        let Ok(loaded) = &self.history else { return };
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Text", &["txt"])
+            .set_file_name("rewin-history.txt")
+            .save_file()
+        else {
+            return;
+        };
+        let report = history::report(loaded, self.services.history.path());
+        self.notice = Some(match fs::write(&path, report) {
+            Ok(()) => format!("Saved the report to {}.", path.display()),
+            Err(error) => format!("Could not save the report: {error}"),
         });
     }
 }

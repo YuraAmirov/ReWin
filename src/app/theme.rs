@@ -34,6 +34,11 @@ const LIGHT: Palette = Palette {
     control_border: Color32::from_rgb(125, 125, 132),
 };
 
+const DARK_BACKGROUND: Color32 = Color32::from_rgb(30, 30, 32);
+const LIGHT_BACKGROUND: Color32 = Color32::from_rgb(245, 245, 247);
+const DARK_TEXT: Color32 = Color32::from_gray(235);
+const LIGHT_TEXT: Color32 = Color32::from_gray(28);
+
 pub fn palette(ui: &egui::Ui) -> &'static Palette {
     if ui.visuals().dark_mode {
         &DARK
@@ -44,8 +49,8 @@ pub fn palette(ui: &egui::Ui) -> &'static Palette {
 
 pub fn apply(ctx: &egui::Context) {
     for (theme, colors, background, text) in [
-        (Theme::Dark, &DARK, Color32::from_rgb(30, 30, 32), 235),
-        (Theme::Light, &LIGHT, Color32::from_rgb(245, 245, 247), 28),
+        (Theme::Dark, &DARK, DARK_BACKGROUND, DARK_TEXT),
+        (Theme::Light, &LIGHT, LIGHT_BACKGROUND, LIGHT_TEXT),
     ] {
         ctx.style_mut_of(theme, |style| {
             style.text_styles = [
@@ -65,8 +70,7 @@ pub fn apply(ctx: &egui::Context) {
             visuals.window_stroke = Stroke::new(1.0_f32, colors.border);
             visuals.hyperlink_color = colors.accent;
             visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, colors.border);
-            visuals.widgets.noninteractive.fg_stroke =
-                Stroke::new(1.0_f32, Color32::from_gray(text));
+            visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, text);
             visuals.selection.bg_fill = colors.accent.gamma_multiply(0.3);
             visuals.selection.stroke = Stroke::new(1.0_f32, colors.accent);
             visuals.widgets.inactive.weak_bg_fill = colors.control;
@@ -91,4 +95,49 @@ pub fn card(ui: &egui::Ui) -> egui::Frame {
         .stroke(Stroke::new(1.0_f32, colors.border))
         .corner_radius(8)
         .inner_margin(Margin::same(14))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG 2.x contrast ratio between two opaque colors.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let luminance = |c: Color32| {
+            let linear = |channel: u8| {
+                let s = f32::from(channel) / 255.0;
+                if s <= 0.03928 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn text_and_badge_colors_meet_aa_on_cards_and_backgrounds() {
+        let themes = [
+            (&DARK, DARK_BACKGROUND, DARK_TEXT),
+            (&LIGHT, LIGHT_BACKGROUND, LIGHT_TEXT),
+        ];
+        for (palette, background, text) in themes {
+            let colors = [
+                palette.accent,
+                palette.good,
+                palette.caution,
+                palette.danger,
+                text,
+            ];
+            for surface in [palette.card, background] {
+                for color in colors {
+                    let ratio = contrast(color, surface);
+                    assert!(ratio >= 4.5, "{color:?} on {surface:?} is {ratio:.2}:1");
+                }
+            }
+        }
+    }
 }

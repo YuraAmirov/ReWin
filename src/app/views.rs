@@ -18,6 +18,7 @@ use crate::{
 };
 
 const CONTENT_WIDTH: f32 = 820.0;
+const LONG_INSTALL: Duration = Duration::from_secs(60);
 
 type Commands = Vec<Command>;
 
@@ -90,6 +91,16 @@ impl ReWinApp {
 
     fn notices(&self, ui: &mut Ui, commands: &mut Commands) {
         let colors = theme::palette(ui);
+        if !self.services.system.is_windows_11() {
+            theme::card(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.colored_label(colors.caution, "ReWin is made for Windows 11");
+                ui.label(
+                    "You can browse the catalog on this PC, but installing is blocked on this \
+                     version of Windows.",
+                );
+            });
+        }
         if self.services.system.elevated {
             theme::card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -418,6 +429,9 @@ impl ReWinApp {
                     "Windows may ask for permission. ReWin does not stop an installer once it has \
                      started, because that could leave it half installed.",
                 );
+                if let Some(note) = long_install_note(activity.started.elapsed()) {
+                    ui.weak(note);
+                }
             }
             Some(Outcome::Failed { message } | Outcome::Unverified { message }) => {
                 ui.label(message);
@@ -438,8 +452,8 @@ impl ReWinApp {
             .auto_shrink([false, true])
             .stick_to_bottom(true)
             .show(ui, |ui| {
-                for line in &activity.lines {
-                    ui.monospace(line);
+                for (at, line) in &activity.lines {
+                    ui.monospace(format!("{:>4} s  {line}", at.as_secs()));
                 }
             });
         ui.add_space(4.0);
@@ -462,6 +476,9 @@ impl ReWinApp {
                 setup_step(ui, step, commands);
             }
             ui.weak("ReWin checks these again when you come back to this window.");
+            if ui.button("Check steps again").clicked() {
+                commands.push(Command::CheckSteps);
+            }
         });
     }
 
@@ -477,6 +494,15 @@ impl ReWinApp {
                 if history.records.is_empty() {
                     ui.add_space(12.0);
                     ui.weak("No changes yet.");
+                } else {
+                    ui.horizontal(|ui| {
+                        if ui.button("Save report...").clicked() {
+                            commands.push(Command::SaveReport);
+                        }
+                        if ui.button("Copy summary").clicked() {
+                            commands.push(Command::CopySummary);
+                        }
+                    });
                 }
                 for record in history.records.iter().rev() {
                     history_card(ui, record, commands);
@@ -628,6 +654,13 @@ fn history_card(ui: &mut Ui, record: &Record, commands: &mut Commands) {
         if let Outcome::Failed { message } | Outcome::Unverified { message } = &record.outcome {
             ui.label(message);
         }
+        if record.outcome == Outcome::Started {
+            ui.label(format!(
+                "ReWin has no result for this change. It may have been closed or interrupted. \
+                 Check Installed apps to see whether {} is installed.",
+                record.name
+            ));
+        }
         if !matches!(record.outcome, Outcome::Failed { .. }) {
             ui.label(rollback_instructions(&record.name, &record.package_id));
             ui.push_id(&record.id, |ui| {
@@ -638,13 +671,12 @@ fn history_card(ui: &mut Ui, record: &Record, commands: &mut Commands) {
 }
 
 fn describe_outcome(outcome: &Outcome, colors: &theme::Palette) -> (Color32, &'static str) {
-    match outcome {
-        Outcome::Started => (colors.caution, "Started, no result recorded"),
-        Outcome::Succeeded => (colors.good, "Installed"),
-        Outcome::RestartRequired => (colors.caution, "Restart Windows to finish"),
-        Outcome::Unverified { .. } => (colors.caution, "Could not be verified"),
-        Outcome::Failed { .. } => (colors.danger, "Failed"),
-    }
+    let color = match outcome {
+        Outcome::Succeeded => colors.good,
+        Outcome::Started | Outcome::RestartRequired | Outcome::Unverified { .. } => colors.caution,
+        Outcome::Failed { .. } => colors.danger,
+    };
+    (color, outcome.label())
 }
 
 fn confirmation_dialog(ui: &Ui, review: &Review, commands: &mut Commands) {
@@ -822,5 +854,21 @@ fn alternative_badges(ui: &mut Ui, alternative: &Alternative) {
     risk_badge(ui, alternative.risk);
     if alternative.status == Status::ResearchOnly {
         badge(ui, "Research only", colors.caution);
+    }
+}
+
+/// Some installers stay silent for minutes, so say why the wait is long.
+fn long_install_note(elapsed: Duration) -> Option<&'static str> {
+    (elapsed >= LONG_INSTALL).then_some("Still running. Some installers take several minutes.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_install_note_appears_only_after_a_minute() {
+        assert_eq!(long_install_note(Duration::from_secs(59)), None);
+        assert!(long_install_note(Duration::from_secs(60)).is_some());
     }
 }
